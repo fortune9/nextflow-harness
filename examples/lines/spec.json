@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "input": { "glob": "input/*.txt" },
+  "parameters": { "drop_blank": true },
+  "steps": [
+    { "id": "normalize", "recipe": "normalize_text", "version": 1, "from": "input", "parameter": "drop_blank" },
+    { "id": "count", "recipe": "count_lines", "version": 1, "from": "normalize" }
+  ],
+  "outputs": ["normalize", "count"]
+}

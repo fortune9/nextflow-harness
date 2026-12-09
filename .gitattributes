@@ -1,0 +1,2 @@
+# The normalization fixture intentionally contains trailing spaces.
+examples/lines/input/letters.txt whitespace=-blank-at-eol

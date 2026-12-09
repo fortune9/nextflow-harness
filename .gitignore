@@ -1,0 +1,26 @@
+# Node dependencies and release archives
+node_modules/
+*.tgz
+npm-debug.log*
+
+# Local credentials
+.env
+.env.*
+!.env.example
+.aws/
+
+# Nextflow run artifacts
+.nextflow/
+.nextflow.log*
+nxf-tmp.*
+work/
+results/
+
+# Python local artifacts
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Other misc
+misc/
+.codex/

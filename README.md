@@ -1,0 +1,56 @@
+# Nextflow Author
+
+Turn a pipeline request into a validated spec and a reproducible Nextflow DSL2 project. The first release supports text normalization and line counts with a boolean option to drop blank lines. It uses reviewed recipes for process commands.
+
+## Install from this checkout
+
+Requires Node.js 22 or newer. For verification and execution, install Nextflow 26.10.7, a compatible Java runtime, and `awk`. Start Nextflow once with network access if the launcher still needs to download its runtime.
+
+```sh
+npm pack
+npm install -g ./nextflow-author-0.1.0.tgz
+```
+
+The package pins the OpenWorker SDK as an optional dependency. Enable optional dependencies for standalone chat. For skill-only use, add `--omit=optional` to the install command. The deterministic commands can also run directly with `node src/cli.mjs`.
+
+## Use a coding-agent skill
+
+In the workspace where you want to build pipelines, install the skill for your host.
+
+```sh
+nextflow-author install-skill claude
+# Or use: nextflow-author install-skill antigravity
+# Or use: nextflow-author install-skill codex
+```
+
+Open the agent in that workspace with `nextflow-author` on its PATH. Ask it to use the Nextflow Author skill. For example, say “Normalize each text file and count its lines.” The agent should collect what is missing and present a valid spec before rendering. The skill uses the host's existing model setup.
+
+## Use standalone chat
+
+Choose one of the following. Set `NEXTFLOW_AUTHOR_MODEL` to an exact model ID available to your provider. For Ollama, start the server locally on port 11434 and install a model that supports tool calling.
+
+```sh
+# Uses OPENAI_API_KEY from the environment.
+NEXTFLOW_AUTHOR_PROVIDER=openai NEXTFLOW_AUTHOR_MODEL=YOUR_MODEL nextflow-author chat new-pipeline
+
+# Uses ANTHROPIC_API_KEY from the environment.
+NEXTFLOW_AUTHOR_PROVIDER=anthropic NEXTFLOW_AUTHOR_MODEL=YOUR_MODEL nextflow-author chat new-pipeline
+
+NEXTFLOW_AUTHOR_PROVIDER=ollama NEXTFLOW_AUTHOR_MODEL=YOUR_LOCAL_MODEL nextflow-author chat new-pipeline
+```
+
+The terminal displays the validated spec and asks before creating the destination. It lints the spec's generated files in a disposable directory. Enter `/quit` to exit.
+
+## Use the deterministic tools directly
+
+```sh
+nextflow-author recipes
+nextflow-author validate examples/lines/spec.json
+nextflow-author render examples/lines/spec.json new-pipeline
+nextflow-author check examples/lines/spec.json
+nextflow-author check-example
+```
+
+Run these examples from this checkout. Use a new output directory for `render`. The generated project includes its accepted spec and usage instructions. The `check` command lints a fresh render of the supplied spec. The `check-example` command also runs the bundled synthetic fixture and checks its published contents. Neither command executes files in an existing project.
+
+Run `npm test` for the component tests. See the [implementation plan](docs/nextflow-harness.md) for the tool contracts and release checks.
