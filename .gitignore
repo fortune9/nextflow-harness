@@ -24,3 +24,4 @@ __pycache__/
 # Other misc
 misc/
 .codex/
+temp/

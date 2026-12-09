@@ -54,3 +54,18 @@ nextflow-author check-example
 Run these examples from this checkout. Use a new output directory for `render`. The generated project includes its accepted spec and usage instructions. The `check` command lints a fresh render of the supplied spec. The `check-example` command also runs the bundled synthetic fixture and checks its published contents. Neither command executes files in an existing project.
 
 Run `npm test` for the component tests. See the [implementation plan](docs/nextflow-harness.md) for the tool contracts and release checks.
+
+## Uninstall
+
+Remove the globally installed CLI with npm.
+
+```sh
+npm uninstall -g nextflow-author
+```
+
+For a project-local npm install, run `npm uninstall nextflow-author` from that project instead.
+
+If you installed the skill, remove its `SKILL.md` from each workspace where you installed it. Run the command for your host from the workspace root.
+
+- Claude Code — `rm -f .claude/skills/nextflow-author/SKILL.md`
+- Antigravity or Codex — `rm -f .agents/skills/nextflow-author/SKILL.md`
