@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Literal, TypedDict
@@ -52,7 +53,8 @@ def check_project(spec: object, *, run_fixture: bool = False) -> CheckResult:
 
     Args:
         spec: Arbitrary decoded JSON.
-        run_fixture: Also run the test profile and verify the bundled example.
+        run_fixture: Verify the bundled example, warning if Nextflow differs
+            from the pinned version. Lint-only checks require the exact pin.
 
     Returns:
         Check status with verification metadata, diagnostics, or an error message.
@@ -92,11 +94,21 @@ def check_project(spec: object, *, run_fixture: bool = False) -> CheckResult:
                 return {"passed": False, "diagnostics": result["diagnostics"]}
 
             version = re.search(r"\bversion\s+(\S+)", nextflow("-version"))
-            if version is None or version[1] != NEXTFLOW_VERSION:
+            if not run_fixture and (version is None or version[1] != NEXTFLOW_VERSION):
                 raise ValueError(f"The checker requires Nextflow {NEXTFLOW_VERSION}.")
+            if version is None or not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+]\S+)?", version[1]):
+                raise ValueError("Could not determine the installed Nextflow version.")
+            detected = version[1]
+            if detected != NEXTFLOW_VERSION:
+                print(
+                    f"Warning: Running check-example with Nextflow {detected} "
+                    f"instead of the pinned {NEXTFLOW_VERSION}. Results may differ.",
+                    file=sys.stderr,
+                    flush=True,
+                )
             nextflow("lint", ".")
             if not run_fixture:
-                return {"passed": True, "nextflow": NEXTFLOW_VERSION, "check": "lint"}
+                return {"passed": True, "nextflow": detected, "check": "lint"}
 
             nextflow("run", ".", "-profile", "test")
             expected = {
@@ -106,7 +118,7 @@ def check_project(spec: object, *, run_fixture: bool = False) -> CheckResult:
             for name, content in expected.items():
                 if (directory / "results" / "test" / name).read_bytes() != content:
                     raise ValueError(f"Unexpected fixture output in {name}.")
-            return {"passed": True, "nextflow": NEXTFLOW_VERSION, "fixture": "lines"}
+            return {"passed": True, "nextflow": detected, "fixture": "lines"}
         except subprocess.CalledProcessError as error:
             message = "\n".join(part for part in (str(error), error.stdout, error.stderr) if part)
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:

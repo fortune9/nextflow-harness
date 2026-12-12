@@ -1,15 +1,18 @@
 """Tests for the model-independent Nextflow tools."""
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
+from check import check_example, check_project
 from project import render_module, render_project, write_project
-from recipes import list_recipes
+from recipes import NEXTFLOW_VERSION, list_recipes
 from spec import PipelineSpec, validate_spec
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples/lines/spec.json"
@@ -147,6 +150,84 @@ class RenderingTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 write_project(fixture(), root)
             self.assertTrue(write_project(fixture(), root / "new")["valid"])
+
+
+class CheckerTests(unittest.TestCase):
+    """Exercise the Nextflow version policy without requiring a real installation."""
+
+    def test_example_warns_before_lint_only_for_a_different_version(self) -> None:
+        """Run the fixture with the detected version and flush any warning before lint."""
+        for version in (NEXTFLOW_VERSION, "25.04.1", "27.01.0-edge"):
+            with self.subTest(version=version), patch("sys.stderr") as stderr:
+                commands: list[list[str]] = []
+
+                def run(command: list[str], *, cwd: Path, **kwargs: object) -> subprocess.CompletedProcess[str]:
+                    """Simulate the three Nextflow commands and publish expected files.
+
+                    Args:
+                        command: Nextflow executable and arguments.
+                        cwd: Temporary project root.
+                        **kwargs: Other subprocess options.
+
+                    Returns:
+                        Successful process result with version text for the probe.
+                    """
+                    commands.append(command)
+                    if command[1] == "lint" and version != NEXTFLOW_VERSION:
+                        stderr.flush.assert_called_once_with()
+                        warning = stderr.write.call_args_list[0].args[0]
+                        self.assertIn(version, warning)
+                        self.assertIn(NEXTFLOW_VERSION, warning)
+                        self.assertIn("results may differ", warning.lower())
+                    if command[1] == "run":
+                        root = cwd / "results/test"
+                        (root / "normalize").mkdir(parents=True)
+                        (root / "count").mkdir()
+                        (root / "normalize/letters.normalized.txt").write_bytes(b"alpha\nbeta\n")
+                        (root / "count/letters.normalized.count.txt").write_bytes(b"2\n")
+                    output = f"version {version} build 123" if command[1] == "-version" else ""
+                    return subprocess.CompletedProcess(command, 0, stdout=output)
+
+                with patch("check.subprocess.run", side_effect=run):
+                    self.assertEqual(check_example(), {"passed": True, "nextflow": version, "fixture": "lines"})
+                self.assertEqual(commands, [
+                    ["nextflow", "-version"],
+                    ["nextflow", "lint", "."],
+                    ["nextflow", "run", ".", "-profile", "test"],
+                ])
+                if version == NEXTFLOW_VERSION:
+                    stderr.write.assert_not_called()
+
+    def test_lint_only_requires_the_pinned_version(self) -> None:
+        """Reject a mismatch before linting a user-supplied specification."""
+        with patch("check.subprocess.run") as run, patch("sys.stderr") as stderr:
+            run.return_value.stdout = "version 25.04.1"
+            self.assertEqual(check_project(fixture()), {
+                "passed": False, "message": f"The checker requires Nextflow {NEXTFLOW_VERSION}.",
+            })
+            run.assert_called_once()
+            stderr.write.assert_not_called()
+
+    def test_unreadable_version_stops_the_example(self) -> None:
+        """Fail the probe when no readable version is available."""
+        for output in ("", "version unknown"):
+            with self.subTest(output=output), patch("check.subprocess.run") as run:
+                run.return_value.stdout = output
+                self.assertFalse(check_example()["passed"])
+                run.assert_called_once()
+
+    def test_version_warning_preserves_downstream_failures(self) -> None:
+        """Keep lint, execution, and missing output failures after a warning."""
+        probe = subprocess.CompletedProcess(["nextflow", "-version"], 0, stdout="version 25.04.1")
+        success = subprocess.CompletedProcess(["nextflow"], 0, stdout="")
+        for phase in ("lint", "run", "missing"):
+            with self.subTest(phase=phase), patch("check.subprocess.run") as run, patch("sys.stderr"):
+                failure = subprocess.CalledProcessError(1, ["nextflow", phase], stderr="failed")
+                run.side_effect = [probe, failure if phase == "lint" else success,
+                                   failure if phase == "run" else success]
+                result = check_example()
+                self.assertFalse(result["passed"])
+                self.assertIn("letters.normalized.txt" if phase == "missing" else "failed", str(result))
 
 
 if __name__ == "__main__":

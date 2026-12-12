@@ -4,7 +4,7 @@ Turn a pipeline request into a validated spec and a reproducible Nextflow DSL2 p
 
 ## Install from this checkout
 
-The deterministic tools require Python 3.10 or newer and use only the standard library. Standalone chat also requires Node.js 22 or newer. For Nextflow verification and execution, install Nextflow 26.10.7, a compatible Java runtime, and `awk`. Start Nextflow once with network access if the launcher still needs to download its runtime.
+The deterministic tools require Python 3.10 or newer and use only the standard library. Standalone chat also requires Node.js 22 or newer. For pipeline checks and execution, install Nextflow, a compatible Java runtime, and `awk`. Generated projects target Nextflow 26.10.7 and `check SPEC.json` requires that version. To select the pinned runtime with the Nextflow launcher, run `export NXF_VER=26.10.7` and then `nextflow -version` with network access if the runtime needs downloading. The checks run offline.
 
 ```sh
 npm pack
@@ -68,7 +68,7 @@ Run these examples from this checkout. The commands return JSON and work without
 | `validate SPEC.json` | Checks the spec for missing fields, invalid parameter values, unknown recipe versions, and incompatible step connections. Reports diagnostics at the affected JSON fields before any project files are written. |
 | `render SPEC.json NEW_PROJECT` | Validates the spec and writes a pipeline to a new directory. The project includes Nextflow code, the accepted spec, a runtime parameter schema, usage and output docs, and a synthetic test profile. An existing destination is refused. |
 | `check SPEC.json` | Renders the spec in a temporary directory and lints the result with the pinned Nextflow version. Use it to check generated code without running pipeline tasks. |
-| `check-example` | Renders and lints the bundled example, runs its synthetic test profile, and compares the published normalized text and line count against the expected files. |
+| `check-example` | Renders and lints the bundled example, runs its synthetic test profile, and compares the published normalized text and line count against the expected values. If the detected Nextflow version differs from 26.10.7, it warns on stderr before linting and continues. Results may differ. Successful JSON output reports the version used. |
 
 `validate`, `render`, and `check` also accept `-` in place of the spec path to read JSON from standard input.
 

@@ -1,6 +1,6 @@
 {
   "name": "nextflow-author",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Spec-driven authoring tools for Nextflow DSL2 pipelines",
   "type": "module",
   "bin": {
