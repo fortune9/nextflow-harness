@@ -8,7 +8,7 @@ The deterministic tools require Python 3.10 or newer and use only the standard l
 
 ```sh
 npm pack
-npm install -g ./nextflow-author-0.2.0.tgz
+npm install -g ./nextflow-author-0.2.1.tgz
 ```
 
 The npm package includes the Python tool files and pins the OpenWorker SDK as an optional dependency. Enable optional dependencies for standalone chat. The npm command looks for `python3` on your PATH. Set `NEXTFLOW_AUTHOR_PYTHON` to an interpreter path if needed.

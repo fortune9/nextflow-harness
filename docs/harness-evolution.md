@@ -36,3 +36,23 @@ The change is implemented into the template version 3.
 ### Follow-up feedback
 
 The renderer now creates the needed files, including `nextflow_schema.json`. The file contents still fall short of the applicable nf-core standards and the user's expectations. As the user supplies more detailed requirements for each file, record them here and use them to guide the next round of changes and verification.
+
+## 002. Keep the root AGENTS.md concise
+
+**Status** Implemented
+
+As task-specific rules accumulate, the root `AGENTS.md` can load detailed guidance into the agent's context even when the current task does not need it. The user asked to split the file to limit that context overhead and reduce the risk of degrading agent performance.
+
+[AGENTS.md](../AGENTS.md) now serves as an index. It keeps the basic principles, the general Nextflow development workflow, and links to tools and guides. The agent can open the relevant guide when a task calls for it.
+
+- [Python development](python.md)
+- [Nextflow module development](nf-module.md)
+- [Nextflow pipeline development](nf-pipeline.md)
+
+## 003. Use three subagents to complete implementation tasks
+
+**Status** Defined and installed in the project. Live handoff verification is pending.
+
+The task completion framework in [AGENTS.md](../AGENTS.md) gives planning, generation, and independent evaluation separate roles. The planner identifies required inputs, expected outputs, implementation steps, tools, and acceptance checks. The generator builds and checks the agreed artifacts. The evaluator tests those artifacts against the plan and returns evidence for any failed checks. The parent agent sends failures back to the planner for a fix plan and asks the user to resolve any new decisions before work proceeds.
+
+The versioned Codex definitions live in [agents/](../agents/). The user copied the planner, generator, and evaluator definitions into `.codex/agents/` for project-scoped discovery. The [task completion guide](task-completion.md) describes the handoffs and is linked from the module and pipeline development guides.
