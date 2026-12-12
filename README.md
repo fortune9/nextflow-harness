@@ -4,11 +4,11 @@ Turn a pipeline request into a validated spec and a reproducible Nextflow DSL2 p
 
 ## Install from this checkout
 
-The deterministic tools require Python 3.10 or newer and use only the standard library. Standalone chat also requires Node.js 22 or newer. For pipeline checks and execution, install Nextflow, a compatible Java runtime, and `awk`. Generated projects target Nextflow 26.10.7 and `check SPEC.json` requires that version. To select the pinned runtime with the Nextflow launcher, run `export NXF_VER=26.10.7` and then `nextflow -version` with network access if the runtime needs downloading. The checks run offline.
+See the [prerequisites guide](docs/prerequisites.md) for setup and verification by task. All commands require Python 3.10 or newer. For the npm installation, also install Node.js 22 or newer and npm. Run these commands from the checkout root.
 
 ```sh
-npm pack
-npm install -g ./nextflow-author-0.2.1.tgz
+archive=$(npm pack --silent)
+npm install -g "./$archive"
 ```
 
 The npm package includes the Python tool files and pins the OpenWorker SDK as an optional dependency. Enable optional dependencies for standalone chat. The npm command looks for `python3` on your PATH. Set `NEXTFLOW_AUTHOR_PYTHON` to an interpreter path if needed.
@@ -21,6 +21,10 @@ nextflow-author recipes
 ```
 
 Use a separate shell for the Python-only setup if you also use the npm-installed chat command. The first `nextflow-author` on PATH is the one your shell runs.
+
+## Check prerequisites
+
+Run `nextflow-author doctor` for a grouped local report or `nextflow-author doctor --json` for automation. Only missing or incompatible core requirements fail this check. Optional warnings identify which tasks need additional setup. See the [prerequisites guide](docs/prerequisites.md#check-your-installation) for details.
 
 ## Use a coding-agent skill
 

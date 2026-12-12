@@ -5,7 +5,10 @@ import { python, pythonError, tool } from './python.mjs';
 const [command, ...args] = process.argv.slice(2);
 
 try {
-  if (command === 'chat') {
+  if (command === 'doctor') {
+    const { doctor } = await import('./doctor.mjs');
+    process.exitCode = doctor(args);
+  } else if (command === 'chat') {
     if (args.length !== 1) throw new Error('Usage: nextflow-author chat NEW_PROJECT');
     const { chat } = await import('./chat.mjs');
     await chat(args[0]);

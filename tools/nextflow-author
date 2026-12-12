@@ -8,9 +8,15 @@ import signal
 import sys
 from pathlib import Path
 from types import FrameType
+
+# Older interpreters cannot evaluate the tool modules' type declarations.
+if sys.version_info < (3, 10):
+    sys.exit("Nextflow Author requires Python 3.10 or newer. Update python3 on PATH.")
+
 from typing import Literal, TypedDict
 
 from check import CheckResult, check_example, check_project
+from doctor import doctor
 from project import WrittenProject, write_project
 from recipes import CatalogEntry, list_recipes
 from spec import InvalidSpec, ValidSpec, validate_spec
@@ -45,7 +51,7 @@ def install_skill(host: Literal["claude", "antigravity", "codex"]) -> InstalledS
 
 
 def main() -> int:
-    """Dispatch a CLI command and print its JSON result.
+    """Dispatch a CLI command and print its result.
 
     Returns:
         Zero for success, one for validation or check failure, or two for an
@@ -56,6 +62,8 @@ def main() -> int:
     """
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    diagnostics = commands.add_parser("doctor", help="Check local prerequisites.", allow_abbrev=False)
+    diagnostics.add_argument("--json", action="store_true", help="Print machine-readable results.")
     commands.add_parser("recipes", help="List reviewed recipes.")
     commands.add_parser("check-example", help="Run and verify the synthetic pipeline.")
     installer = commands.add_parser("install-skill", help="Install the skill in this workspace.")
@@ -67,6 +75,8 @@ def main() -> int:
             tool.add_argument("destination", help="New project directory.")
 
     args = parser.parse_args()
+    if args.command == "doctor":
+        return doctor(args.json)
     result: list[CatalogEntry] | CheckResult | InstalledSkill | ValidSpec | InvalidSpec | WrittenProject
     try:
         if args.command == "recipes":

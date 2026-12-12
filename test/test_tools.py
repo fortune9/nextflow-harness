@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 from check import check_example, check_project
+from doctor import diagnose, pipeline_checks, probe
 from project import render_module, render_project, write_project
 from recipes import NEXTFLOW_VERSION, list_recipes
 from spec import PipelineSpec, validate_spec
@@ -150,6 +151,71 @@ class RenderingTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 write_project(fixture(), root)
             self.assertTrue(write_project(fixture(), root / "new")["valid"])
+
+
+class DoctorTests(unittest.TestCase):
+    """Check local probes and entry-point-specific prerequisite rules."""
+
+    def test_optional_failures_and_required_node(self) -> None:
+        """Missing optional tools never fail the Python-only entry point."""
+        with patch("doctor.probe", return_value=""), patch("doctor.shutil.which", return_value=None):
+            report = diagnose()
+            npm = diagnose("/node")
+        self.assertTrue(report["passed"])
+        self.assertEqual([item["name"] for item in report["groups"]["core"]], ["Python"])
+        for checks in (report["groups"]["chat"], report["groups"]["pipeline"], report["groups"]["development"]):
+            self.assertTrue(all(item["status"] == "warn" for item in checks))
+        self.assertFalse(npm["passed"])
+        self.assertEqual(npm["groups"]["core"][1]["status"], "fail")
+
+    def test_outdated_core_versions(self) -> None:
+        """Fail core checks for unsupported versions only when required."""
+        with patch("doctor.probe", return_value="v20.1.0"):
+            self.assertFalse(diagnose("/node")["passed"])
+            self.assertTrue(diagnose()["passed"])
+            with patch("doctor.sys.version_info", (3, 9, 0)):
+                self.assertFalse(diagnose()["passed"])
+
+    def test_offline_version_mismatch_and_cleanup(self) -> None:
+        """Warn for a different Nextflow version without invoking pipeline tasks."""
+        with patch("doctor.subprocess.run") as run:
+            run.return_value.stdout = "Nextflow version 25.04.1"
+            nextflow = pipeline_checks()[0]
+        self.assertEqual(nextflow["status"], "warn")
+        self.assertIn(NEXTFLOW_VERSION, nextflow["detail"])
+        self.assertIn("25.04.1", nextflow["detail"])
+        self.assertIn("check-example", nextflow["detail"])
+        calls = [c for c in run.call_args_list if c.args[0][0] == "nextflow"]
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].args[0], ("nextflow", "-version"))
+        options = calls[0].kwargs
+        self.assertEqual(options["env"]["NXF_OFFLINE"], "true")
+        self.assertTrue(options["env"]["NXF_URL"].startswith("file:"))
+        self.assertGreater(options["timeout"], 0)
+        self.assertFalse(options["cwd"].exists())
+
+    def test_probe_failures_are_contained(self) -> None:
+        """Keep process errors, timeouts, and arbitrary output out of the report."""
+        for error in (OSError("unavailable"), subprocess.TimeoutExpired("tool", 1),
+                      subprocess.CalledProcessError(1, "tool", output="private value")):
+            with self.subTest(error=error), patch("doctor.subprocess.run", side_effect=error):
+                self.assertEqual(probe("tool"), "")
+
+    def test_python_entry_point_without_node(self) -> None:
+        """Exercise text, JSON, and usage with optional tools absent from PATH."""
+        cli = EXAMPLE.parents[2] / "tools/nextflow-author"
+        for args, code in (([], 0), (["--json"], 0), (["--bad"], 2)):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, str(cli), "doctor", *args], env={"PATH": "/nonexistent"},
+                    capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(result.returncode, code, result.stderr)
+                if not args:
+                    self.assertIn("Standalone chat", result.stdout)
+                    self.assertIn("[warn] Node.js", result.stdout)
+                elif code == 0:
+                    self.assertTrue(json.loads(result.stdout)["passed"])
 
 
 class CheckerTests(unittest.TestCase):

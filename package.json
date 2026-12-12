@@ -1,6 +1,6 @@
 {
   "name": "nextflow-author",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Spec-driven authoring tools for Nextflow DSL2 pipelines",
   "type": "module",
   "bin": {
@@ -11,6 +11,7 @@
   },
   "files": [
     "src",
+    "docs/prerequisites.md",
     "tools/*.py",
     "tools/nextflow-author",
     "skills/nextflow-author/SKILL.md",
