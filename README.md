@@ -60,7 +60,17 @@ nextflow-author check examples/lines/spec.json
 nextflow-author check-example
 ```
 
-Run these examples from this checkout. Use a new output directory for `render`. The generated project includes its accepted spec and usage instructions. The `check` command lints a fresh render of the supplied spec. The `check-example` command also runs the bundled synthetic fixture and checks its published contents. Neither command executes files in an existing project.
+Run these examples from this checkout. The commands return JSON and work without model credentials.
+
+| Subcommand | What it does |
+| --- | --- |
+| `recipes` | Lists the reviewed recipes, including their versions, input and output types, configurable parameters, and software requirements. Use the catalog to choose recipes when writing a spec. |
+| `validate SPEC.json` | Checks the spec for missing fields, invalid parameter values, unknown recipe versions, and incompatible step connections. Reports diagnostics at the affected JSON fields before any project files are written. |
+| `render SPEC.json NEW_PROJECT` | Validates the spec and writes a pipeline to a new directory. The project includes Nextflow code, the accepted spec, a runtime parameter schema, usage and output docs, and a synthetic test profile. An existing destination is refused. |
+| `check SPEC.json` | Renders the spec in a temporary directory and lints the result with the pinned Nextflow version. Use it to check generated code without running pipeline tasks. |
+| `check-example` | Renders and lints the bundled example, runs its synthetic test profile, and compares the published normalized text and line count against the expected files. |
+
+`validate`, `render`, and `check` also accept `-` in place of the spec path to read JSON from standard input.
 
 Run `python3 test/test_tools.py` for the Python tests or `npm test` to also test the chat adapter. Exit status 0 indicates success, 1 indicates a failed validation or verification with JSON diagnostics, and 2 indicates invalid CLI arguments or an input/output error. See the [implementation plan](docs/nextflow-harness.md) for the tool contracts and release checks.
 
