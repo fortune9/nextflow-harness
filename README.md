@@ -4,14 +4,23 @@ Turn a pipeline request into a validated spec and a reproducible Nextflow DSL2 p
 
 ## Install from this checkout
 
-Requires Node.js 22 or newer. For verification and execution, install Nextflow 26.10.7, a compatible Java runtime, and `awk`. Start Nextflow once with network access if the launcher still needs to download its runtime.
+The deterministic tools require Python 3.10 or newer and use only the standard library. Standalone chat also requires Node.js 22 or newer. For Nextflow verification and execution, install Nextflow 26.10.7, a compatible Java runtime, and `awk`. Start Nextflow once with network access if the launcher still needs to download its runtime.
 
 ```sh
 npm pack
-npm install -g ./nextflow-author-0.1.0.tgz
+npm install -g ./nextflow-author-0.2.0.tgz
 ```
 
-The package pins the OpenWorker SDK as an optional dependency. Enable optional dependencies for standalone chat. For skill-only use, add `--omit=optional` to the install command. The deterministic commands can also run directly with `node src/cli.mjs`.
+The npm package includes the Python tool files and pins the OpenWorker SDK as an optional dependency. Enable optional dependencies for standalone chat. The npm command looks for `python3` on your PATH. Set `NEXTFLOW_AUTHOR_PYTHON` to an interpreter path if needed.
+
+For Python-only use, add the checkout's `tools/` directory to PATH before opening your host agent. Run this from the checkout root.
+
+```sh
+export PATH="$PWD/tools:$PATH"
+nextflow-author recipes
+```
+
+Use a separate shell for the Python-only setup if you also use the npm-installed chat command. The first `nextflow-author` on PATH is the one your shell runs.
 
 ## Use a coding-agent skill
 
@@ -53,7 +62,7 @@ nextflow-author check-example
 
 Run these examples from this checkout. Use a new output directory for `render`. The generated project includes its accepted spec and usage instructions. The `check` command lints a fresh render of the supplied spec. The `check-example` command also runs the bundled synthetic fixture and checks its published contents. Neither command executes files in an existing project.
 
-Run `npm test` for the component tests. See the [implementation plan](docs/nextflow-harness.md) for the tool contracts and release checks.
+Run `python3 test/test_tools.py` for the Python tests or `npm test` to also test the chat adapter. Exit status 0 indicates success, 1 indicates a failed validation or verification with JSON diagnostics, and 2 indicates invalid CLI arguments or an input/output error. See the [implementation plan](docs/nextflow-harness.md) for the tool contracts and release checks.
 
 ## Uninstall
 
@@ -64,6 +73,8 @@ npm uninstall -g nextflow-author
 ```
 
 For a project-local npm install, run `npm uninstall nextflow-author` from that project instead.
+
+For Python-only use, remove the checkout’s `tools/` directory from PATH.
 
 If you installed the skill, remove its `SKILL.md` from each workspace where you installed it. Run the command for your host from the workspace root.
 

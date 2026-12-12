@@ -1,16 +1,26 @@
 {
   "name": "nextflow-author",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Spec-driven authoring tools for Nextflow DSL2 pipelines",
   "type": "module",
-  "bin": { "nextflow-author": "./src/cli.mjs" },
-  "engines": { "node": ">=22" },
+  "bin": {
+    "nextflow-author": "./src/cli.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "files": [
     "src",
+    "tools/*.py",
+    "tools/nextflow-author",
     "skills/nextflow-author/SKILL.md",
     "examples/lines/spec.json",
     "examples/lines/input/letters.txt"
   ],
-  "scripts": { "test": "node --test" },
-  "optionalDependencies": { "@openworkerai/harness-sdk": "0.1.0-beta.6" }
+  "scripts": {
+    "test": "python3 test/test_tools.py && node --test"
+  },
+  "optionalDependencies": {
+    "@openworkerai/harness-sdk": "0.1.0-beta.6"
+  }
 }

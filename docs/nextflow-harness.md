@@ -1,5 +1,7 @@
 # Nextflow harness plan
 
+See [Harness evolution](harness-evolution.md) for issues found in generated pipelines and proposed fixes.
+
 Build a shared toolset that turns a user's pipeline request into a validated spec and a reproducible Nextflow DSL2 project. The first example normalizes synthetic text files and counts the lines in each normalized file. It exercises file inputs, a configurable parameter, two modules, channel wiring, and published outputs. Ship two entry points for the same tools. The standalone OpenWorker CLI uses a cloud API provider or a local Ollama model. A portable skill uses its host agent for the conversation and invokes the deterministic CLI commands.
 
 ## Request and specification
@@ -28,15 +30,19 @@ Reviewed recipes supply process commands and dependencies. The agent supplies a 
 
 ## Python tools and OpenWorker adapter
 
-Implement recipe discovery, spec validation, module and workflow rendering, and Nextflow verification in Python so maintainers can develop and test new tools in their preferred language. Give the tools a command-line interface with JSON inputs and outputs, field-level diagnostics, and documented exit codes. The tools run without model credentials.
+Recipe discovery, spec validation, module and workflow rendering, and Nextflow verification live in Python under `tools/` so maintainers can develop and test new tools in their preferred language. The `tools/nextflow-author` executable accepts JSON specs by file path or standard input and returns JSON results with field-level diagnostics and documented exit codes. The tools run without model credentials.
 
 The portable skill calls the Python CLI directly. The standalone OpenWorker CLI keeps a thin JavaScript adapter that handles model configuration, the conversation, and user approval, then invokes the same Python commands. Skill mode requires Python for the toolset. Standalone mode requires Python and Node.js.
 
-Use the current JavaScript implementation as a reference during the migration. Port and verify one component at a time, beginning with spec validation. Compare diagnostics on valid, incomplete, and incompatible specs. Port recipe discovery and module rendering next, then workflow rendering and Nextflow verification. Compare generated files byte for byte for the same accepted spec and pinned versions, and run the existing synthetic fixture to confirm its expected outputs. Switch the skill and standalone adapter to the Python CLI after those checks pass, then verify both entry points before removing the superseded JavaScript tool implementations.
+The original JavaScript implementation served as the migration reference. Port and verify one component at a time, beginning with spec validation. Compare diagnostics on valid, incomplete, and incompatible specs. Port recipe discovery and module rendering next, then workflow rendering and Nextflow verification. Compare generated files byte for byte for the same accepted spec and pinned versions, and run the existing synthetic fixture to confirm its expected outputs. Switch the skill and standalone adapter to the Python CLI after those checks pass, then verify both entry points before removing the superseded JavaScript tool implementations.
 
 ## Project standard and workspace
 
+Follow the [repository's Nextflow development guidance](../AGENTS.md#nextflow-development) when changing recipes, validators, or generated Nextflow code.
+
 Version the project conventions and templates alongside the recipe catalog. For the first release, use a small project-specific DSL2 standard covering directory layout, process and port names, channel shapes, pinned dependencies, and published outputs. Include one generated example that illustrates the standard.
+
+Template version 3 places the bundled recipes under `modules/local/<recipe>/main.nf`. The entry workflow publishes the spec's selected channels through Nextflow's `publish:` and `output` blocks. The text recipes use a host POSIX `awk` dependency documented in the recipe catalog. Use nf-core tooling for registry components and applicable lint checks. The synthetic fixture is a local DSL2 project with its own spec checker and execution test.
 
 Scope file writers to the chosen project directory. Treat overwriting an existing project and executing a pipeline as separate user actions. Run verification fixtures in a disposable workspace. Before any stub run, verify that every process has a stub because Nextflow can execute the real command for a process that lacks one.
 

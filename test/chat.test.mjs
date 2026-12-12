@@ -23,11 +23,12 @@ test('chat asks for missing inputs and does not write a declined proposal', asyn
             async send(message) {
               let finalOutput;
               if (message === 'Build a text pipeline') {
-                const validation = tools.validate_spec.execute({ spec_json: '{}' });
+                const validation = await tools.validate_spec.execute({ spec_json: '{}' });
                 assert.ok(validation.diagnostics.some(item => item.path === 'input'));
                 finalOutput = 'Which files should the pipeline read?';
               } else {
-                assert.equal(tools.propose_spec.execute({ spec_json: spec }).valid, true);
+                const proposal = await tools.propose_spec.execute({ spec_json: spec });
+                assert.equal(proposal.valid, true);
               }
               return {
                 async *events() {},

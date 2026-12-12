@@ -3,10 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
-import { checkSpec } from './check.mjs';
-import { writeProject } from './project.mjs';
-import { listRecipes } from './recipes.mjs';
-import { validateSpec } from './spec.mjs';
+import { runTool } from './python.mjs';
 
 const providers = {
   openai: { name: 'OpenAI', api: 'responses', credentials: { apiKeyEnv: 'OPENAI_API_KEY', storage: 'memory' } },
@@ -21,13 +18,15 @@ const specArgument = {
   additionalProperties: false,
 };
 
-function parseSpec(json) {
+async function validateDraft(json, signal) {
+  let spec;
   try {
-    const spec = JSON.parse(json);
-    return { spec, validation: validateSpec(spec) };
+    spec = JSON.parse(json);
   } catch {
     return { validation: { valid: false, diagnostics: [{ path: '$', message: 'Provide valid JSON.' }] } };
   }
+  const validation = await runTool(['validate', '-'], { input: json, signal });
+  return { spec, validation };
 }
 
 export async function runChat({ harness, provider, model, destination, prompt, print, signal }) {
@@ -37,18 +36,18 @@ export async function runChat({ harness, provider, model, destination, prompt, p
     recipes: {
       description: 'List the reviewed module recipes.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-      execute: () => listRecipes(),
+      execute: () => runTool(['recipes'], { signal }),
     },
     validate_spec: {
       description: 'Validate a draft spec and return field-level diagnostics.',
       inputSchema: specArgument,
-      execute: ({ spec_json }) => parseSpec(spec_json).validation,
+      execute: async ({ spec_json }) => (await validateDraft(spec_json, signal)).validation,
     },
     propose_spec: {
       description: 'Present the completed draft to the CLI user for approval. This writes no project files.',
       inputSchema: specArgument,
-      execute: ({ spec_json }) => {
-        const { spec, validation } = parseSpec(spec_json);
+      execute: async ({ spec_json }) => {
+        const { spec, validation } = await validateDraft(spec_json, signal);
         proposal = validation.valid ? spec : undefined;
         return validation;
       },
@@ -90,9 +89,10 @@ export async function runChat({ harness, provider, model, destination, prompt, p
         print('Project declined. Describe any changes or enter /quit.');
         continue;
       }
-      const project = await writeProject(proposal, destination);
+      const input = JSON.stringify(proposal);
+      const project = await runTool(['render', '-', destination], { input, signal });
       print(JSON.stringify(project, null, 2));
-      const check = await checkSpec(proposal, { signal });
+      const check = await runTool(['check', '-'], { input, signal });
       print(JSON.stringify(check, null, 2));
       if (!check.passed) process.exitCode = 1;
       return;
