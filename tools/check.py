@@ -6,20 +6,75 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Literal, TypedDict
 
 from project import write_project
 from recipes import NEXTFLOW_VERSION
 from scaffold import EXAMPLE
+from spec import Diagnostic
 
 
-def check_project(spec, *, run_fixture=False):
-    """Lint a fresh render in a temporary directory and optionally verify the bundled fixture."""
+class LintSuccess(TypedDict):
+    """Identify the Nextflow version used for a successful lint."""
+
+    passed: Literal[True]
+    nextflow: str
+    check: Literal["lint"]
+
+
+class FixtureSuccess(TypedDict):
+    """Identify the verified fixture and Nextflow version."""
+
+    passed: Literal[True]
+    nextflow: str
+    fixture: str
+
+
+class ValidationFailure(TypedDict):
+    """Return field diagnostics when validation prevents checking."""
+
+    passed: Literal[False]
+    diagnostics: list[Diagnostic]
+
+
+class CheckFailure(TypedDict):
+    """Report an execution or fixture comparison error."""
+
+    passed: Literal[False]
+    message: str
+
+
+CheckResult = LintSuccess | FixtureSuccess | ValidationFailure | CheckFailure
+
+
+def check_project(spec: object, *, run_fixture: bool = False) -> CheckResult:
+    """Lint a fresh render in a temporary directory.
+
+    Args:
+        spec: Arbitrary decoded JSON.
+        run_fixture: Also run the test profile and verify the bundled example.
+
+    Returns:
+        Check status with verification metadata, diagnostics, or an error message.
+    """
     # Check a trusted fresh render rather than executing files in a user project.
     with tempfile.TemporaryDirectory(prefix="nextflow-author-check-") as root:
         directory = Path(root) / "project"
 
-        def nextflow(*arguments):
-            """Run the pinned Nextflow toolchain offline with a per-command timeout."""
+        def nextflow(*arguments: str) -> str:
+            """Run Nextflow offline in the fresh project.
+
+            Args:
+                *arguments: Nextflow command and flags.
+
+            Returns:
+                Decoded standard output.
+
+            Raises:
+                subprocess.CalledProcessError: The command failed.
+                subprocess.TimeoutExpired: The command exceeded its time limit.
+                OSError: Nextflow could not be started.
+            """
             return subprocess.run(
                 ["nextflow", *arguments],
                 cwd=directory,
@@ -59,7 +114,15 @@ def check_project(spec, *, run_fixture=False):
         return {"passed": False, "message": message}
 
 
-def check_example():
-    """Render, lint, and run the reviewed example against its expected outputs."""
+def check_example() -> CheckResult:
+    """Render, lint, and run the reviewed example.
+
+    Returns:
+        Check status after comparing published results with expected bytes.
+
+    Raises:
+        OSError: The bundled specification could not be read.
+        ValueError: The bundled specification could not be decoded.
+    """
     spec = json.loads((EXAMPLE / "spec.json").read_text(encoding="utf-8"))
     return check_project(spec, run_fixture=True)

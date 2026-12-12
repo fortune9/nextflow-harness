@@ -2,16 +2,33 @@
 
 import json
 from pathlib import Path
+from typing import Literal, TypedDict
 
 from recipes import RECIPES
+from spec import PipelineSpec
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "lines"
 TEST_INPUT = "assets/test/letters.txt"
 
 
-def parameter_properties(spec):
-    """Describe the runtime parameters and defaults shared by the schema and Nextflow."""
-    properties = {
+class ParameterProperty(TypedDict):
+    """Describe a runtime parameter shared by schema, configuration, and docs."""
+
+    type: Literal["string", "boolean"]
+    default: str | bool
+    description: str
+
+
+def parameter_properties(spec: PipelineSpec) -> dict[str, ParameterProperty]:
+    """Describe the runtime parameters and defaults.
+
+    Args:
+        spec: Validated pipeline specification.
+
+    Returns:
+        Properties keyed by parameter name, starting with the input glob.
+    """
+    properties: dict[str, ParameterProperty] = {
         "input": {
             "type": "string",
             "default": spec["input"]["glob"],
@@ -20,8 +37,10 @@ def parameter_properties(spec):
     }
     for name, default in sorted(spec["parameters"].items()):
         descriptions = {
-            RECIPES[step["recipe"]]["parameter"]["meaning"]
-            for step in spec["steps"] if step.get("parameter") == name
+            parameter["meaning"]
+            for step in spec["steps"]
+            if step.get("parameter") == name
+            and (parameter := RECIPES[step["recipe"]]["parameter"]) is not None
         }
         properties[name] = {
             "type": "boolean",
@@ -31,8 +50,18 @@ def parameter_properties(spec):
     return properties
 
 
-def render_support_files(spec, properties):
-    """Render the deterministic schema, docs, repository metadata, and local test assets."""
+def render_support_files(
+    spec: PipelineSpec, properties: dict[str, ParameterProperty]
+) -> dict[str, str]:
+    """Render the support files for a pipeline.
+
+    Args:
+        spec: Validated pipeline specification.
+        properties: Runtime parameters derived from the same spec.
+
+    Returns:
+        Schema, documentation, metadata, and test assets keyed by relative path.
+    """
     schema = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Generated Nextflow pipeline parameters",

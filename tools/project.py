@@ -4,14 +4,41 @@ import json
 import os
 import shutil
 from pathlib import Path
+from typing import Literal, TypedDict, cast
 
 from recipes import NEXTFLOW_VERSION, RECIPES, TEMPLATE_VERSION
 from scaffold import parameter_properties, render_support_files
-from spec import matches_version, validate_spec
+from spec import InvalidSpec, PipelineSpec, matches_version, validate_spec
 
 
-def render_module(name, version):
-    """Render a reusable process and its stub from a reviewed recipe version."""
+class RenderedProject(TypedDict):
+    """Hold generated file contents by project-relative path."""
+
+    valid: Literal[True]
+    files: dict[str, str]
+
+
+class WrittenProject(TypedDict):
+    """Identify the destination and files written for a successful render."""
+
+    valid: Literal[True]
+    directory: str
+    files: list[str]
+
+
+def render_module(name: str, version: int | float) -> str:
+    """Render a reusable process from a reviewed recipe.
+
+    Args:
+        name: Recipe identifier.
+        version: Requested recipe version.
+
+    Returns:
+        Nextflow source including the process stub.
+
+    Raises:
+        ValueError: The recipe or version is unknown.
+    """
     recipe = RECIPES.get(name)
     if recipe is None or not matches_version(version, recipe["version"]):
         raise ValueError("Choose a known recipe and its catalog version.")
@@ -37,12 +64,20 @@ def render_module(name, version):
 '''
 
 
-def render_project(spec):
-    """Validate a spec and return deterministic file contents without touching the filesystem."""
+def render_project(spec: object) -> RenderedProject | InvalidSpec:
+    """Validate and render a draft in memory.
+
+    Args:
+        spec: Arbitrary decoded JSON.
+
+    Returns:
+        Deterministic project files or field diagnostics for an invalid spec.
+    """
     validation = validate_spec(spec)
     if not validation["valid"]:
         return validation
 
+    spec = cast(PipelineSpec, spec)
     properties = parameter_properties(spec)
     # The schema, config defaults, and runtime types share one parameter contract.
     nextflow_types = {"string": "String", "boolean": "Boolean"}
@@ -127,8 +162,21 @@ and the [output reference](docs/output.md).
     return {"valid": True, "files": files}
 
 
-def write_project(spec, destination):
-    """Write an accepted spec to a new directory and remove an incomplete write if it fails."""
+def write_project(
+    spec: object, destination: str | os.PathLike[str]
+) -> WrittenProject | InvalidSpec:
+    """Write a project to a new directory and clean up incomplete writes.
+
+    Args:
+        spec: Arbitrary decoded JSON.
+        destination: New project directory.
+
+    Returns:
+        Written paths or field diagnostics for an invalid spec.
+
+    Raises:
+        OSError: The destination already exists or a filesystem operation fails.
+    """
     project = render_project(spec)
     if not project["valid"]:
         return project

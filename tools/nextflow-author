@@ -7,17 +7,35 @@ import shutil
 import signal
 import sys
 from pathlib import Path
+from types import FrameType
+from typing import Literal, TypedDict
 
-from check import check_example, check_project
-from project import write_project
-from recipes import list_recipes
-from spec import validate_spec
+from check import CheckResult, check_example, check_project
+from project import WrittenProject, write_project
+from recipes import CatalogEntry, list_recipes
+from spec import InvalidSpec, ValidSpec, validate_spec
 
 SKILL = Path(__file__).resolve().parent.parent / "skills" / "nextflow-author" / "SKILL.md"
 
 
-def install_skill(host):
-    """Install the packaged skill into the current workspace, refusing to replace an existing file."""
+class InstalledSkill(TypedDict):
+    """Identify the newly installed skill file."""
+
+    installed: str
+
+
+def install_skill(host: Literal["claude", "antigravity", "codex"]) -> InstalledSkill:
+    """Install the packaged skill in the current workspace.
+
+    Args:
+        host: Agent host that will discover the installed file.
+
+    Returns:
+        Absolute path of the installed skill.
+
+    Raises:
+        OSError: The skill already exists or copying fails.
+    """
     directory = ".claude" if host == "claude" else ".agents"
     path = Path.cwd() / directory / "skills/nextflow-author/SKILL.md"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -26,8 +44,16 @@ def install_skill(host):
     return {"installed": str(path)}
 
 
-def main():
-    """Dispatch a CLI command and report its result as JSON with a matching exit status."""
+def main() -> int:
+    """Dispatch a CLI command and print its JSON result.
+
+    Returns:
+        Zero for success, one for validation or check failure, or two for an
+        input or output error.
+
+    Raises:
+        SystemExit: The parser handles help or invalid arguments.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("recipes", help="List reviewed recipes.")
@@ -41,6 +67,7 @@ def main():
             tool.add_argument("destination", help="New project directory.")
 
     args = parser.parse_args()
+    result: list[CatalogEntry] | CheckResult | InstalledSkill | ValidSpec | InvalidSpec | WrittenProject
     try:
         if args.command == "recipes":
             result = list_recipes()
@@ -66,8 +93,16 @@ def main():
     return int(failed)
 
 
-def interrupt(_signal, _frame):
-    """Let the subprocess unwind temporary files when the chat adapter cancels."""
+def interrupt(_signal: int, _frame: FrameType | None) -> None:
+    """Allow cleanup when the chat adapter cancels a subprocess.
+
+    Args:
+        _signal: Termination signal number.
+        _frame: Interrupted stack frame, if available.
+
+    Raises:
+        KeyboardInterrupt: Unwinds the active command and its temporary files.
+    """
     raise KeyboardInterrupt
 
 

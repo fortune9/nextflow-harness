@@ -10,19 +10,43 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 
 from project import render_module, render_project, write_project
 from recipes import list_recipes
-from spec import validate_spec
+from spec import PipelineSpec, validate_spec
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples/lines/spec.json"
 
 
-def fixture():
-    """Load a fresh copy of the synthetic pipeline spec for each test."""
-    return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+def fixture() -> PipelineSpec:
+    """Load a fresh copy of the bundled fixture.
+
+    Returns:
+        Synthetic pipeline specification for one test.
+    """
+    spec: PipelineSpec = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    return spec
+
+
+def rendered_files(spec: object) -> dict[str, str]:
+    """Render an expected valid draft for file assertions.
+
+    Args:
+        spec: Pipeline draft under test.
+
+    Returns:
+        Rendered text keyed by relative path.
+
+    Raises:
+        AssertionError: The draft unexpectedly failed validation.
+    """
+    result = render_project(spec)
+    if not result["valid"]:
+        raise AssertionError(result["diagnostics"])
+    return result["files"]
 
 
 class ValidationTests(unittest.TestCase):
     """Check validation independently of project rendering and Nextflow."""
-    def test_accepts_valid_spec_and_reports_missing_requirements(self):
+
+    def test_accepts_valid_spec_and_reports_missing_requirements(self) -> None:
         """Report missing requirements at the fields an agent can ask about."""
         self.assertEqual(validate_spec(fixture()), {"valid": True, "diagnostics": []})
         self.assertEqual(
@@ -30,7 +54,7 @@ class ValidationTests(unittest.TestCase):
             ["version", "input", "parameters", "steps", "outputs"],
         )
 
-    def test_rejects_bad_connections_and_unknown_recipes(self):
+    def test_rejects_bad_connections_and_unknown_recipes(self) -> None:
         """Require known recipes and compatible upstream outputs."""
         spec = fixture()
         spec["steps"][0]["from"] = "count"
@@ -41,18 +65,21 @@ class ValidationTests(unittest.TestCase):
         spec["steps"][0]["recipe"] = "constructor"
         self.assertEqual(validate_spec(spec)["diagnostics"][0]["path"], "steps[0].recipe")
 
-    def test_malformed_json_values_produce_diagnostics(self):
+    def test_malformed_json_values_produce_diagnostics(self) -> None:
         """Return diagnostics for malformed field values instead of raising."""
-        spec = fixture()
-        spec["version"] = True
-        spec["steps"][0]["parameter"] = []
-        spec["outputs"] = [{}]
+        valid = fixture()
+        spec = {
+            **valid,
+            "version": True,
+            "steps": [{**valid["steps"][0], "parameter": []}, *valid["steps"][1:]],
+            "outputs": [{}],
+        }
         self.assertEqual(
             [item["path"] for item in validate_spec(spec)["diagnostics"]],
             ["version", "steps[0].parameter", "outputs[0]"],
         )
 
-    def test_rejects_reserved_parameter_names_before_rendering(self):
+    def test_rejects_reserved_parameter_names_before_rendering(self) -> None:
         """Report invalid typed parameter identifiers at the spec field."""
         spec = fixture()
         spec["parameters"]["def"] = True
@@ -63,7 +90,8 @@ class ValidationTests(unittest.TestCase):
 
 class RenderingTests(unittest.TestCase):
     """Check generated artifacts and write behavior without executing Nextflow."""
-    def test_recipes_render_named_outputs_and_stubs(self):
+
+    def test_recipes_render_named_outputs_and_stubs(self) -> None:
         """Check the contracts present in reusable process modules."""
         for recipe in list_recipes():
             name, version = recipe["id"], recipe["version"]
@@ -76,12 +104,12 @@ class RenderingTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     render_module(name, version + 1)
 
-    def test_project_render_is_deterministic_and_wires_modules(self):
+    def test_project_render_is_deterministic_and_wires_modules(self) -> None:
         """Preserve file bytes across equivalent specs and verify channel wiring."""
         spec = fixture()
         reordered = dict(reversed(list(spec.items())))
-        files = render_project(spec)["files"]
-        self.assertEqual(files, render_project(reordered)["files"])
+        files = rendered_files(spec)
+        self.assertEqual(files, rendered_files(reordered))
         self.assertIn("STEP_COUNT(ch_normalize).result", files["main.nf"])
         self.assertIn("./modules/local/count_lines/main.nf", files["main.nf"])
         self.assertIn("result_count = ch_count", files["main.nf"])
@@ -89,13 +117,13 @@ class RenderingTests(unittest.TestCase):
         self.assertNotIn("publishDir", files["nextflow.config"])
 
         spec["outputs"] = ["count"]
-        selected = render_project(spec)["files"]["main.nf"]
+        selected = rendered_files(spec)["main.nf"]
         self.assertIn("result_count = ch_count", selected)
         self.assertNotIn("result_normalize", selected)
 
-    def test_scaffold_documents_and_configures_the_same_parameters(self):
+    def test_scaffold_documents_and_configures_the_same_parameters(self) -> None:
         """Keep the runtime declarations, defaults, and user docs aligned with the schema."""
-        files = render_project(fixture())["files"]
+        files = rendered_files(fixture())
         properties = json.loads(files["nextflow_schema.json"])["properties"]
         self.assertEqual(properties["input"]["default"], "input/*.txt")
         self.assertEqual(properties["drop_blank"]["type"], "boolean")
@@ -110,7 +138,7 @@ class RenderingTests(unittest.TestCase):
         self.assertIn("assets/test/letters.txt", files["conf/test.config"])
         self.assertIn("assets/test/letters.txt", files)
 
-    def test_writer_validates_before_writing_and_refuses_existing_destination(self):
+    def test_writer_validates_before_writing_and_refuses_existing_destination(self) -> None:
         """Protect the destination from invalid specs and accidental replacement."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

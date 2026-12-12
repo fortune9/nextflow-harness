@@ -1,10 +1,45 @@
 """Reviewed process recipes and the supported Nextflow version."""
 
+from typing import Literal, TypedDict
+
+
+class RecipeParameter(TypedDict):
+    """Describe the boolean input accepted by a configurable recipe."""
+
+    type: Literal["boolean"]
+    meaning: str
+
+
+class RecipeContract(TypedDict):
+    """Describe the public fields shared by recipes and catalog entries."""
+
+    version: int
+    description: str
+    input: str
+    output: str
+    parameter: RecipeParameter | None
+    requires: dict[str, str]
+
+
+class Recipe(RecipeContract):
+    """Include the private rendering instructions for a reviewed process."""
+
+    process: str
+    suffix: str
+    command: str
+
+
+class CatalogEntry(RecipeContract):
+    """Identify a recipe in the public CLI catalog."""
+
+    id: str
+
+
 SPEC_VERSION = 1
 TEMPLATE_VERSION = 3
 NEXTFLOW_VERSION = "26.10.7"
 
-RECIPES = {
+RECIPES: dict[str, Recipe] = {
     "normalize_text": {
         "version": 1,
         "input": "text",
@@ -30,10 +65,21 @@ RECIPES = {
 }
 
 
-def list_recipes():
-    """Expose the recipe input and output contracts to the CLI and its host agents."""
-    fields = ("version", "description", "input", "output", "parameter", "requires")
+def list_recipes() -> list[CatalogEntry]:
+    """List reviewed recipes in catalog order.
+
+    Returns:
+        Public contracts with process commands and template details omitted.
+    """
     return [
-        {"id": name, **{field: recipe[field] for field in fields}}
+        {
+            "id": name,
+            "version": recipe["version"],
+            "description": recipe["description"],
+            "input": recipe["input"],
+            "output": recipe["output"],
+            "parameter": recipe["parameter"],
+            "requires": recipe["requires"],
+        }
         for name, recipe in RECIPES.items()
     ]

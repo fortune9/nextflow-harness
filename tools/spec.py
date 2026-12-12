@@ -1,6 +1,7 @@
 """Validate pipeline specs and report issues at their JSON field paths."""
 
 import re
+from typing import Literal, TypeGuard, TypedDict
 
 from recipes import RECIPES, SPEC_VERSION
 
@@ -14,27 +15,108 @@ IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*")
 TEXT_GLOB = re.compile(r"[a-zA-Z0-9_./*-]+\.txt")
 
 
-def matches_version(value, version):
-    """Match JSON version numbers while excluding booleans, which subclass int in Python."""
+class PipelineInput(TypedDict):
+    """Identify the text files consumed by the pipeline."""
+
+    glob: str
+
+
+# Functional syntax preserves the JSON key that is a Python keyword.
+StepFields = TypedDict(
+    "StepFields", {"id": str, "recipe": str, "version": int | float, "from": str}
+)
+
+
+class Step(StepFields, total=False):
+    """Add a parameter reference only for configurable recipes."""
+
+    parameter: str
+
+
+class PipelineSpec(TypedDict):
+    """Describe a pipeline after runtime validation."""
+
+    version: int | float
+    input: PipelineInput
+    parameters: dict[str, bool]
+    steps: list[Step]
+    outputs: list[str]
+
+
+class Diagnostic(TypedDict):
+    """Locate a validation issue in the draft specification."""
+
+    path: str
+    message: str
+
+
+class InvalidSpec(TypedDict):
+    """Report a rejected draft for validation, rendering, or writing."""
+
+    valid: Literal[False]
+    diagnostics: list[Diagnostic]
+
+
+class ValidSpec(TypedDict):
+    """Report successful validation with an empty diagnostics list."""
+
+    valid: Literal[True]
+    diagnostics: list[Diagnostic]
+
+
+def matches_version(value: object, version: int) -> bool:
+    """Compare a JSON number with a supported version.
+
+    Args:
+        value: Unvalidated field value.
+        version: Supported integer version.
+
+    Returns:
+        Whether the numbers match, excluding booleans that subclass int.
+    """
     return type(value) in (int, float) and value == version
 
 
-def validate_spec(spec):
-    """Return field-level diagnostics for a draft without writing files."""
-    diagnostics = []
+def validate_spec(spec: object) -> ValidSpec | InvalidSpec:
+    """Validate a draft without writing files.
 
-    def issue(path, message):
-        """Append an issue in the order in which the spec is checked."""
+    Args:
+        spec: Arbitrary decoded JSON.
+
+    Returns:
+        Validation status and field diagnostics in detection order.
+    """
+    diagnostics: list[Diagnostic] = []
+
+    def issue(path: str, message: str) -> None:
+        """Record a diagnostic.
+
+        Args:
+            path: Location in the draft.
+            message: Suggested correction.
+        """
         diagnostics.append({"path": path, "message": message})
 
-    def fields(value, path, allowed):
-        """Require an object and report its unsupported keys."""
+    def fields(
+        value: object, path: str, allowed: set[str] | None = None
+    ) -> TypeGuard[dict[str, object]]:
+        """Require a JSON object and report unsupported keys.
+
+        Args:
+            value: Candidate object.
+            path: Location in the draft.
+            allowed: Supported keys, or None for user-defined parameter names.
+
+        Returns:
+            Whether the value is an object whose fields can be inspected.
+        """
         if not isinstance(value, dict):
             issue(path, "Provide an object.")
             return False
-        for key in value:
-            if key not in allowed:
-                issue(f"{path}.{key}", "Unknown field.")
+        if allowed is not None:
+            for key in value:
+                if key not in allowed:
+                    issue(f"{path}.{key}", "Unknown field.")
         return True
 
     if not fields(spec, "$", {"version", "input", "parameters", "steps", "outputs"}):
@@ -50,7 +132,7 @@ def validate_spec(spec):
 
     parameters = set()
     defaults = spec.get("parameters")
-    if fields(defaults, "parameters", defaults):
+    if fields(defaults, "parameters"):
         for name, value in defaults.items():
             if name == "input" or not IDENTIFIER.fullmatch(name) or not isinstance(value, bool):
                 issue(f"parameters.{name}", "Use a lowercase identifier other than input and provide a boolean default.")
@@ -60,7 +142,7 @@ def validate_spec(spec):
                 parameters.add(name)
 
     # Register only prior steps so forward references and cycles cannot become channel wiring.
-    ports = {"input": "text"}
+    ports: dict[str, str | None] = {"input": "text"}
     steps = spec.get("steps")
     if not isinstance(steps, list) or not steps:
         issue("steps", "Provide at least one step in dependency order.")
@@ -69,8 +151,8 @@ def validate_spec(spec):
             path = f"steps[{index}]"
             if not fields(step, path, {"id", "recipe", "version", "from", "parameter"}):
                 continue
-            name = step.get("recipe")
-            recipe = RECIPES.get(name) if isinstance(name, str) else None
+            recipe_name = step.get("recipe")
+            recipe = RECIPES.get(recipe_name) if isinstance(recipe_name, str) else None
             if recipe is None:
                 issue(f"{path}.recipe", "Choose a recipe from the catalog.")
             elif not matches_version(step.get("version"), recipe["version"]):
@@ -104,4 +186,6 @@ def validate_spec(spec):
             if isinstance(step_id, str):
                 seen.add(step_id)
 
-    return {"valid": not diagnostics, "diagnostics": diagnostics}
+    if diagnostics:
+        return {"valid": False, "diagnostics": diagnostics}
+    return {"valid": True, "diagnostics": diagnostics}
